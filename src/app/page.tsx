@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logout } from "@/app/auth/actions";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +24,12 @@ async function Welcome() {
   return (
     <>
       <p className="text-zinc-600 dark:text-zinc-400">{data.claims.email}님, 환영합니다.</p>
+      <Link
+        href="/settings"
+        className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+      >
+        설정 · 구글시트 연동
+      </Link>
       <form action={logout}>
         <button
           type="submit"
