@@ -24,3 +24,22 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* FullCalendar(classic 테마) 버튼을 앱 색상(zinc)에 맞춘다 */
+.study-calendar {
+  --fc-classic-button: #27272a;
+  --fc-classic-button-border: #27272a;
+  --fc-classic-button-strong: #09090b;
+  --fc-classic-button-strong-border: #09090b;
+  --fc-classic-button-outline: #71717a80;
+  --fc-classic-button-foreground: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .study-calendar {
+    --fc-classic-button: #3f3f46;
+    --fc-classic-button-border: #3f3f46;
+    --fc-classic-button-strong: #71717a;
+    --fc-classic-button-strong-border: #71717a;
+  }
+}
