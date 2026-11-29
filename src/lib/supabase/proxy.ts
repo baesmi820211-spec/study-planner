@@ -32,7 +32,9 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  if (!isLoggedIn && !isPublic) return redirectTo("/login", request, response);
+  // API는 리다이렉트하지 않고 각 라우트가 401을 돌려준다
+  const isApi = pathname.startsWith("/api/");
+  if (!isLoggedIn && !isPublic && !isApi) return redirectTo("/login", request, response);
   if (isLoggedIn && (pathname === "/login" || pathname === "/signup")) {
     return redirectTo("/", request, response);
   }

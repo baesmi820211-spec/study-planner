@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./env";
 
 /**
@@ -7,6 +8,8 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./env";
  * 요청마다 새로 만들어야 한다.
  */
 export async function createClient() {
+  // Supabase가 세션 만료 확인에 Date.now()를 쓰므로, 미리 렌더링하지 말고 요청 시점에만 실행
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
