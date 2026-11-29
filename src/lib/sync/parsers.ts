@@ -14,7 +14,17 @@ export type ExamRow = {
   subject: string;
   exam_date: string; // YYYY-MM-DD
   target_score: number | null;
+  scope: string | null;
+  /** 범위 분량 (페이지 또는 단원 수) */
+  amount: number;
+  /** 1~3 */
+  difficulty: number;
+  /** 1~3 */
+  importance: number;
 };
+
+/** 시트에 분량·난이도·중요도가 없을 때 쓰는 값 */
+export const EXAM_DEFAULTS = { amount: 1, difficulty: 2, importance: 2 } as const;
 
 export type SettingValue = string | number;
 
@@ -47,14 +57,42 @@ export function parseDate(raw: string): string | null {
   return `${m[1]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
+/** 휴식일 값 "2026-12-05, 2026.12.10" → 올바른 날짜와 잘못된 항목으로 나눈다 */
+export function parseRestDays(raw: string): { dates: string[]; invalid: string[] } {
+  const dates: string[] = [];
+  const invalid: string[] = [];
+  for (const token of raw.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean)) {
+    const date = parseDate(token);
+    if (date) {
+      if (!dates.includes(date)) dates.push(date);
+    } else {
+      invalid.push(token);
+    }
+  }
+  return { dates, invalid };
+}
+
 const EXAM_COLUMNS = {
   title: ["시험명", "시험", "title"],
   subject: ["과목", "subject"],
   exam_date: ["시험일", "날짜", "date", "exam_date"],
   target_score: ["목표점수", "목표", "target_score"],
+  scope: ["범위", "시험범위", "scope"],
+  amount: ["분량", "범위분량", "페이지", "페이지수", "단원수", "amount"],
+  difficulty: ["난이도", "difficulty"],
+  importance: ["중요도", "importance"],
 };
 
-/** 시험일정 시트: 시험명, 과목, 시험일, 목표점수(선택) */
+/** 비어 있으면 기본값, 아니면 min~max 정수여야 한다 */
+function parseIntCell(raw: string, label: string, min: number, max: number, fallback: number, problems: string[]) {
+  if (!raw) return fallback;
+  const n = Number(raw.replace(/,/g, ""));
+  if (Number.isInteger(n) && n >= min && n <= max) return n;
+  problems.push(`${label} "${raw}"은(는) ${max === Infinity ? `${min} 이상` : `${min}~${max} 사이`} 정수가 아닙니다`);
+  return fallback;
+}
+
+/** 시험일정 시트: 시험명, 과목, 시험일 + 선택: 목표점수, 범위, 분량, 난이도(1~3), 중요도(1~3) */
 export function parseExams(rows: CsvRow[]): ParseResult<ExamRow[]> {
   const sheet = "시험일정" as const;
   if (rows.length === 0) {
@@ -109,10 +147,15 @@ export function parseExams(rows: CsvRow[]): ParseResult<ExamRow[]> {
       }
     }
 
+    const scope = cell(r, col.scope) || null;
+    const amount = parseIntCell(cell(r, col.amount), "분량", 1, Infinity, EXAM_DEFAULTS.amount, problems);
+    const difficulty = parseIntCell(cell(r, col.difficulty), "난이도", 1, 3, EXAM_DEFAULTS.difficulty, problems);
+    const importance = parseIntCell(cell(r, col.importance), "중요도", 1, 3, EXAM_DEFAULTS.importance, problems);
+
     if (problems.length > 0) {
       errors.push({ sheet, row: r.line, message: problems.join(", ") });
     } else {
-      data.push({ title, subject, exam_date: exam_date!, target_score });
+      data.push({ title, subject, exam_date: exam_date!, target_score, scope, amount, difficulty, importance });
     }
   }
 
@@ -126,6 +169,8 @@ const SETTING_COLUMNS = {
 
 /** 이름이 이렇게 끝나는 항목은 숫자여야 한다 (예: 하루목표분, 주간목표시간) */
 const NUMERIC_KEY = /(분|시간|수|점수)$/;
+/** 날짜 목록 항목 (쉼표로 구분) */
+const DATE_LIST_KEY = "휴식일";
 
 /** 설정 시트: 항목, 값 */
 export function parseSettings(rows: CsvRow[]): ParseResult<Record<string, SettingValue>> {
@@ -167,6 +212,17 @@ export function parseSettings(rows: CsvRow[]): ParseResult<Record<string, Settin
         continue;
       }
       data[key] = Number(numeric);
+    } else if (norm(key) === DATE_LIST_KEY) {
+      // 올바른 날짜만 YYYY-MM-DD로 맞춰 저장하고, 잘못된 것은 오류로 알린다
+      const { dates, invalid } = parseRestDays(value);
+      if (invalid.length > 0) {
+        errors.push({
+          sheet,
+          row: r.line,
+          message: `"${key}"의 ${invalid.map((v) => `"${v}"`).join(", ")}은(는) 올바른 날짜가 아니라 뺐습니다`,
+        });
+      }
+      data[key] = dates.join(", ");
     } else {
       data[key] = value;
     }
