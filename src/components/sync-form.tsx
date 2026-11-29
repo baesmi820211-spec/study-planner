@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import type { SheetResult, SyncResponse } from "@/app/api/sync/route";
+import type { BlocksResult, SheetResult, SyncResponse } from "@/app/api/sync/route";
 
 type Props = {
   defaultExamUrl: string;
@@ -60,7 +60,7 @@ export function SyncForm({ defaultExamUrl, defaultSettingsUrl }: Props) {
             placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
             className={inputClass}
           />
-          <span className="text-xs font-normal text-zinc-500">헤더: 시험명, 과목, 시험일, 목표점수(선택)</span>
+          <span className="text-xs font-normal text-zinc-500">헤더: 시험명, 과목, 시험일 / 선택: 목표점수, 범위, 분량, 난이도(1~3), 중요도(1~3)</span>
         </label>
         <label className={labelClass}>
           설정 시트 CSV 링크
@@ -71,7 +71,7 @@ export function SyncForm({ defaultExamUrl, defaultSettingsUrl }: Props) {
             placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
             className={inputClass}
           />
-          <span className="text-xs font-normal text-zinc-500">헤더: 항목, 값</span>
+          <span className="text-xs font-normal text-zinc-500">헤더: 항목, 값 (예: 하루 공부시간 = 3, 휴식일 = 2026-12-05, 2026-12-12)</span>
         </label>
         <button
           type="submit"
@@ -104,6 +104,11 @@ function describe(r: SheetResult) {
   }
 }
 
+function describeBlocks(r: BlocksResult) {
+  if (r.status === "skipped") return "변경 없음";
+  return `${r.from}부터 ${r.saved}개 생성 (하루 ${r.dailyMinutes}분 기준)`;
+}
+
 function SyncResult({ result }: { result: SyncResponse }) {
   const hasErrors = result.errors.length > 0;
   return (
@@ -117,6 +122,8 @@ function SyncResult({ result }: { result: SyncResponse }) {
         <dd>{describe(result.exams)}</dd>
         <dt className="text-zinc-500">설정</dt>
         <dd>{describe(result.settings)}</dd>
+        <dt className="text-zinc-500">학습 일정</dt>
+        <dd>{describeBlocks(result.blocks)}</dd>
       </dl>
 
       {hasErrors ? (
