@@ -1,6 +1,7 @@
 -- seed.sql
 -- study_tips, workbooks 테스트용 샘플 데이터
--- 001_init.sql 실행 후 실행. 같은 title이 이미 있으면 건너뛰므로 여러 번 실행해도 중복되지 않음.
+-- 마이그레이션(001~004)을 모두 실행한 뒤 실행. 같은 title이 이미 있으면 건너뛰므로 여러 번 실행해도 중복되지 않음.
+-- 아래 문제집은 화면 확인용 가짜 샘플이다. 실제 문제집(F7, 최소 30권)은 서점에서 판매 여부를 확인하고 따로 넣는다.
 
 insert into public.study_tips (title, content, category)
 select v.title, v.content, v.category
@@ -33,3 +34,17 @@ from (values
 where not exists (
   select 1 from public.workbooks w where w.title = v.title
 );
+
+-- 샘플 문제집의 학년·수준 (004에서 추가된 컬럼). 이미 값이 있으면 건드리지 않음
+update public.workbooks w
+set grade = v.grade, level = v.level
+from (values
+  ('수학 기본 개념서', '고1', '기초'),
+  ('수학 실전 문제집', '고1', '심화'),
+  ('영어 독해 연습', null, '실력'),
+  ('영어 필수 단어 1800', null, '기초'),
+  ('국어 문학 작품 분석', '고2', '실력'),
+  ('과학 통합 개념 정리', '고1', '기초'),
+  ('한국사 한 권 정리', null, '실력')
+) as v(title, grade, level)
+where w.title = v.title and w.level is null;

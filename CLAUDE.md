@@ -46,10 +46,10 @@
 | F1 | 로그인 | Supabase Auth(이메일 또는 Google), 사용자별 일정 분리 | 이메일 완료 |
 | F2 | 구글시트 불러오기 | 시트 링크 입력 → [동기화] → 시험·범위 데이터 DB 저장 | 완료 |
 | F3 | 자동 스케줄 생성 | 오늘부터 시험 전날까지 날짜별 과목 학습 블록 배분 | 완료 |
-| F4 | 달력 화면 | 월/주 보기, 과목별 색상, 클릭 시 상세(범위·분량·멘트) | |
-| F5 | 완료 체크 | 블록별 완료 표시(`study_blocks.is_completed`), 과목별 진도율(%) | |
-| F6 | 과목별 학습 가이드 | 국어·수학·영어·과학·사회·기타, 단계(개념→문제풀이→실전)별 멘트 | |
-| F7 | 문제집 추천 | 과목·학년·수준(기초/실력/심화) 필터 카드. `workbooks`에 과목당 수준별 2~3권, 최소 30권. 교재명·출판사는 실제 판매 중인지 확인 | |
+| F4 | 달력 화면 | 월/주 보기, 과목별 색상, 클릭 시 상세(범위·분량·멘트) | 완료 |
+| F5 | 완료 체크 | 블록별 완료 표시(`study_blocks.is_completed`), 과목별 진도율(%) | 완료 |
+| F6 | 과목별 학습 가이드 | 국어·수학·영어·과학·사회·기타, 단계(개념→문제풀이→실전)별 멘트 | 완료 |
+| F7 | 문제집 추천 | 과목·학년·수준(기초/실력/심화) 필터 카드. `workbooks`에 과목당 수준별 2~3권, 최소 30권. 교재명·출판사는 실제 판매 중인지 확인 | 화면 완료, 실제 문제집 데이터 미입력 |
 | F8 | AI 맞춤 멘트 (선택) | Claude API로 진도·남은 기간에 맞춘 코칭 멘트 | |
 | F9 | 일정 재계획 (선택) | 밀린 블록을 남은 날짜에 재배분 | |
 
@@ -68,10 +68,29 @@
 - 동기화에서 시험일정이나 설정이 저장되면 `/api/sync`가 **오늘(한국 시간)부터**의 `study_blocks`를 다시 만든다 (`replace_study_blocks()`). 지난 날짜 블록은 기록으로 남고, 같은 날짜·과목·시험명·단계의 블록은 완료 표시를 이어받는다.
 - 스키마: `supabase/migrations/003_study_blocks.sql` (exams 컬럼 추가 + `study_blocks` + RLS)
 
+**F4~F6 달력** — 홈(`/`)
+
+- `src/app/page.tsx`(서버: `study_blocks` + `exams(amount)` 조회) → `src/components/study-calendar.tsx`(클라이언트: 진도율 바, 달력, 상세 모달)
+- FullCalendar **v7** (`@fullcalendar/react` 하나에 플러그인·테마 포함, `temporal-polyfill` 필요). 플러그인은 `@fullcalendar/react/daygrid`처럼 하위 경로에서 가져온다. v6 패키지(`@fullcalendar/core`, `/daygrid` 등)는 설치하지 않는다. classic 테마, 다크 모드는 `colorScheme` 옵션.
+- 넓은 화면: 월(`dayGridMonth`) / 주(`dayGridWeek`). 640px 미만: 기본 주(`listWeek`, 목록), 월 보기는 과목명만 표시. 모달은 휴대폰에서 아래쪽 시트.
+- 완료 체크는 Server Action `src/app/study-blocks/actions.ts`의 `setBlockCompleted()` — 화면을 먼저 바꾸고 실패하면 되돌린다.
+- 과목 분류·멘트·색상·진도율은 `src/lib/subjects.ts` (테스트 `subjects.test.ts`). 과목명에 "물리", "한국사" 등이 들어가면 과학·사회로 분류, 나머지는 기타. 기타 멘트와 시험 전날(총정리) = 실전 멘트는 명세에 없어 정한 것.
+- 진도율 = 과목별 완료한 블록 시간 / 전체 블록 시간.
+
+**F6·F7 학습 가이드** — `/guide` (`src/app/guide/page.tsx` → `src/components/guide-tabs.tsx`)
+
+- 탭: 국어·수학·영어·과학·사회·기타 (`?subject=수학`으로 바로 열림). 각 탭에 단계별 멘트 3개 + 문제집 카드(학년·수준 필터).
+- 스키마: `supabase/migrations/004_guides_workbooks.sql` — `study_tips`에 `subject`(분류명)·`phase`(concept/practice/final) 추가 + F6 멘트 18개 입력, `workbooks`에 `publisher`·`grade`(중1~고3)·`level`(기초/실력/심화) 추가.
+- 멘트는 `study_tips`가 우선, 없으면 `src/lib/subjects.ts`의 `GUIDES` 기본값. subject·phase가 빈 기존 팁(포모도로 등)은 공통 팁으로 남겨 두고 아직 화면에 쓰지 않는다.
+- 문제집 분류는 `categoryOf(workbooks.subject)` (예: 한국사 → 사회). `grade`가 비어 있으면 모든 학년에 보인다.
+- 데이터 조회는 `src/lib/guide-data.ts`의 `loadGuideData()` (홈 달력과 `/guide`가 같이 씀). 사용자 학년은 설정 시트의 `학년` 항목(`고1`, `고등학교 1학년` 등)이고, 있으면 필터 기본값·추천에 쓴다.
+- 달력 모달 추천 2권 `recommendWorkbooks()`: 같은 분류·학년 중 ① 과목명이 같은 것 ② 분류 전체용(예: "과학") ③ 같은 분류 다른 과목 순, 그 안에서 단계에 맞는 수준(개념→기초, 문제풀이→실력, 실전·총정리→심화) 순.
+- `seed.sql`의 문제집 7권은 화면 확인용 가짜 샘플이다. 실제 30권은 판매 여부를 확인한 뒤 넣는다.
+
 ### 4장. 데이터베이스 스키마 및 초기 데이터
 
 - 스키마: `supabase/migrations/001_init.sql` / 샘플 데이터: `supabase/seed.sql`
-- Supabase SQL Editor에서 `001_init.sql` → `seed.sql` → `002_*` → `003_*` 순서로 실행한다. 모두 다시 실행해도 안전하다.
+- Supabase SQL Editor에서 `001` → `002` → `003` → `004` 마이그레이션을 실행한 뒤 `seed.sql`을 실행한다. 모두 다시 실행해도 안전하다.
 - 스키마를 바꿀 때는 `001_init.sql`을 고치지 말고 `002_*.sql`처럼 새 마이그레이션 파일을 추가한다.
 
 | 테이블 | 구분 | 주요 컬럼 |
